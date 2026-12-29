@@ -2,6 +2,8 @@ import express from 'express';
 import cors from 'cors';
 import dotenv from 'dotenv';
 import usersRouter from './routes/users.js';
+//import "./emailNotifications.cjs";
+//import "./dueReminders.cjs";
 
 // Load environment variables
 dotenv.config();

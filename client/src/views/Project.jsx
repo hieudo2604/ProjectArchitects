@@ -2,21 +2,14 @@ import { useEffect, useState } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { doc, getDoc, collection, query, where, orderBy, onSnapshot } from "firebase/firestore";
 import { db } from "../config/firebase";
+import "./Project.css";
+import ProjectActions from "./ProjectActions";
+import { Link } from "react-router-dom";
 //import Calendar from 'react-calendar';
 //import 'react-calendar/dist/Calendar.css';
-import "./Home.css";
 
-function getGreeting() {
-  const hour = new Date().getHours();
-  if (hour < 12) return "Good Morning";
-  if (hour < 18) return "Good Afternoon";
-  return "Good Evening";
-}
-
-function Home() {
+function Project() {
   const { user } = useAuth();
-  const [username, setUsername] = useState("");
-  const [loadingUsername, setLoadingUsername] = useState(true);
   //const [value, onChange] = useState(new Date());
   const [projects, setProjects] = useState([]);
   const [loadingProjects, setLoadingProjects] = useState(true);
@@ -55,48 +48,50 @@ function Home() {
   return unsubscribe;
 }, [user]);
 
-  useEffect(() => {
-    const fetchUsername = async () => {
-      if (!user) {
-        setLoadingUsername(false);
-        return;
-      }
+  const today = new Date().toLocaleDateString("en-CA"); // YYYY-MM-DD, local time
+  const isClosed = (p) => Boolean(p.endDate) && p.endDate < today;
+  const openProjects = projects.filter((p) => !isClosed(p));
+  const closedProjects = projects.filter(isClosed);
 
-      try {
-        const docRef = doc(db, "users", user.uid);
-        const docSnap = await getDoc(docRef);
+  const columns = { display: "grid", gridTemplateColumns: "3.5fr 3.0fr 1.5fr", columnGap: 24 };
 
-        if (docSnap.exists()) {
-          setUsername(docSnap.data().username);
-        } else {
-          console.log("No username found in Firestore");
-        }
-      } catch (err) {
-        console.error("Error fetching username:", err);
-      } finally {
-        setLoadingUsername(false); 
-      }
-    };
+  const renderBox = (title, list) => (
+    <div style={{ border: "1px solid #444", borderRadius: 5, padding: 10, marginBottom: 16 }}>
+      <div style={{ ...columns, paddingLeft: 20, marginBottom: 10 }}>
+        <h6 style={{ margin: 0, marginLeft: -20 }}>{title}</h6>
+        <h6 style={{ margin: 0 }}>Start date</h6>
+        <h6 style={{ margin: 0 }}>End date</h6>
+      </div>
 
-    fetchUsername();
-  }, [user]);
+      {list.length === 0 ? (
+        <p style={{ margin: 0 }}>Nothing to display</p>
+      ) : (
+        <ul style={{ paddingLeft: 20, margin: 0 }}>
+          {list.map((project) => (
+            <li key={project.id}>
+              <div style={columns}>
+                <Link to={{ search: `?page=board&projectId=${project.id}` }}>{project.name}</Link>
+                <span>{project.startDate || "Not set"}</span>
+                <span>{project.endDate || "Not set"}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
 
 
   return (
     <div>
       <>
-      {loadingUsername ? (
-        <h2>Loading...</h2>  
-      ) : (
-        <h2>{getGreeting()}, {username || "User"}!</h2>
-      )}
-      <hr></hr>
-      {/*
-      <h6>Here is your agenda for today</h6>
-      <div className="calendar-wrapper">
-        <Calendar onChange={onChange} value={value} />
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+        <h2 style={{ margin: 0 }}>
+          Projects
+        </h2>
+        <ProjectActions user={user} projects={projects} />
       </div>
-      */}
+      <hr />
       {loadingProjects ? (
         <div className="projects-container">
           <p className="projects-empty">Loading projects...</p>
@@ -106,24 +101,23 @@ function Home() {
           <p className="projects-empty">No projects yet. Create one to get started.</p>
         </div>
       ) : (
-        <div style={{ border: "1px solid #444", borderRadius: "5px", padding: "10px", width: "320px", height: "auto" }}>
-          <h6 style={{ marginTop: 0 }}>Projects</h6>
-          <ul style={{paddingLeft: "20px"}}>
-            {projects.map((project) => (
-              <li
-                key={project.id}
-                style={{
-
-                }}  
-              >
-                {project.name}
-              </li>
-            ))}
-          </ul>
-        </div>
+        <>
+          {renderBox("Projects", openProjects)}
+          {renderBox("Closed Projects", closedProjects)}
+        </>
       )}
       </>
       <br></br>
+      
+      {/*
+      <div className="calendar-wrapper">
+        <Calendar onChange={onChange} value={value} />
+      </div>
+      */}
+      
+
+      {/*
+
       <div style={{ border: "1px solid #444", borderRadius: "5px", padding: "10px", width: "320px", height: "auto" }}>
         <h6 style={{ marginTop: 0 }}>Board Members</h6>
         {(() => {
@@ -145,8 +139,9 @@ function Home() {
           );
         })()}
       </div>
+      */}
     </div>
   );
 }
 
-export default Home;
+export default Project;

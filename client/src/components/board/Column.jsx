@@ -3,7 +3,7 @@ import "./Column.css";
 import { SortableContext } from "@dnd-kit/sortable";
 import { verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { useDroppable } from "@dnd-kit/core";
-import { Task } from "../Task/Task";
+import { Task } from "./Task";
 
 export const Column = ({
   columnId,
@@ -24,7 +24,7 @@ export const Column = ({
   }[columnId] || "badge-default";
 
   return (
-    <div ref={setNodeRef} className="column">
+    <div ref={setNodeRef} className={`column column-${columnId}`}>
       <div className="column-header">
         <h3 className="column-title">{title}</h3>
         <div className="column-meta">

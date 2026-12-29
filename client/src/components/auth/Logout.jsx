@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { useAuth } from "../contexts/AuthContext";
+import { useAuth } from "../../contexts/AuthContext";
 
 function Logout() {
   const { logout } = useAuth();

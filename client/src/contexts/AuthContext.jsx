@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import { 
   signInWithEmailAndPassword,
   createUserWithEmailAndPassword,
+  sendEmailVerification,
   signOut,
   onAuthStateChanged
 } from 'firebase/auth';
@@ -41,7 +42,15 @@ export const AuthProvider = ({ children }) => {
   };
 
   const signUp = async (email, password) => {
-    return createUserWithEmailAndPassword(auth, email, password);
+    const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+
+    try {
+      await sendEmailVerification(userCredential.user);   // 🟢 sends the link
+    } catch (err) {
+      console.error("Verification email failed:", err);
+    }
+
+    return userCredential;   // 🔵 your sign-up page still gets the same result
   };
 
   const logout = async () => {

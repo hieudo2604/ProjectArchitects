@@ -1,6 +1,6 @@
 import React from 'react';
 import './LandingPage.css';
-import './Header.css';
+import '../components/layout/Header.css'; 
 
 export default function LandingPage() {
     return (
