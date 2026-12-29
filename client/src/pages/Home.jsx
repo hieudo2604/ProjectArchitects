@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
-import Header from '../components/Header';
+import Header from '../components/layout/Header';
 import './Home.css';
 import { useAuth } from '../contexts/AuthContext';
 import { healthCheck } from '../services/api';
 import './Home.css';
-import LandingPage from '../components/LandingPage';
+import LandingPage from '../pages/LandingPage';
 
 function Home() {
   const { user, logout } = useAuth();
@@ -30,9 +30,6 @@ function Home() {
     <div className="home">
       <Header />
       <LandingPage />
-      <div className="server-status">
-        <p>Server Status: {serverStatus}</p>
-      </div>
     </div>
   );
 }

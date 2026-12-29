@@ -1,13 +1,18 @@
 import { useEffect, useState } from "react";
 import { collection, query, onSnapshot } from "firebase/firestore";
-import { db } from "../config/firebase";
-import { useAuth } from "../contexts/AuthContext";
+import { db } from "../../config/firebase";
+import { useAuth } from "../../contexts/AuthContext";
 import "./Sidebar.css";
+import { useDueSoonNotifications } from "../hooks/useDueSoonNotifications";
+import { useAcceptInvites } from "../hooks/useAcceptInvites";
 
 function Sidebar({ handleChange, isDark, setActivePage, isOpen, setIsOpen }) {
 
   const { user } = useAuth();
   const [unreadCount, setUnreadCount] = useState(0);
+
+  useDueSoonNotifications(user);
+  useAcceptInvites(user);
 
   useEffect(() => {
     if (!user) return;
@@ -31,9 +36,9 @@ function Sidebar({ handleChange, isDark, setActivePage, isOpen, setIsOpen }) {
         <nav className="sidebar-nav">
           <ul className={`w3-ul w3-hoverable no-lines ${isOpen ? "" : "collapsed"}`}>
 
-            <li className= "w3-hover-grey" onClick={() => setActivePage("home")}> 
-              <i className="material-icons">home</i>
-              <span className="sidebar-text">Home</span>
+            <li className= "w3-hover-grey" onClick={() => setActivePage("overview")}> 
+              <i className="material-icons">dashboard</i>
+              <span className="sidebar-text">Overview</span>
             </li>
 
             <li className= "w3-hover-grey" onClick={() => setActivePage("project")}>
@@ -63,7 +68,6 @@ function Sidebar({ handleChange, isDark, setActivePage, isOpen, setIsOpen }) {
             </li>
 
           </ul>
-          <hr></hr>
         </nav>
 
         <div className="toggle-container">
@@ -74,7 +78,7 @@ function Sidebar({ handleChange, isDark, setActivePage, isOpen, setIsOpen }) {
             onChange={handleChange}
             checked={isDark}
           />
-          <label htmlFor="check" className="w3-large"> {isOpen ? "Dark Mode" : ""} </label>
+          <label htmlFor="check" className="w3-medium"> {isOpen ? "Dark Mode" : ""} </label>
         </div>
       </div>
 

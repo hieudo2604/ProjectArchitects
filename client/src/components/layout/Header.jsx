@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import "./Header.css";
-import { useAuth } from '../contexts/AuthContext';
-import LoginModal from './LoginModal';
-import SignupModal from './SignupModal';
+import { useAuth } from '../../contexts/AuthContext';
+import LoginModal from '../auth/LoginModal';
+import SignupModal from '../auth/SignupModal';
 
 function Header({}) {
   const { user, logout, signIn, signUp } = useAuth();

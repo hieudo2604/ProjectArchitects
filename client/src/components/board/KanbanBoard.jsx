@@ -8,6 +8,7 @@ import {
   verticalListSortingStrategy
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import "..board/KanbanBoard.css";
 
 import {
   collection,
@@ -19,7 +20,7 @@ import {
 } from "firebase/firestore";
 
 import { useEffect, useState } from "react";
-import { db } from "../config/firebase";
+import { db } from "../../config/firebase";
 
 function KanbanBoard({ projectId }) {
   const [columns, setColumns] = useState([]);

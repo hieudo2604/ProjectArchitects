@@ -1,14 +1,13 @@
-import React, { useEffect, useState } from "react";
-import { Column } from "../components/Column/Column";
+import React, { useEffect, useState, useRef } from "react";
+import { Column } from "../components/board/Column";
 import { useAuth } from "../contexts/AuthContext";
 import { useParams } from "react-router-dom";
 import { arrayMove, SortableContext, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { Input } from "../components/Input/Input";
-//import { DeleteTaskInput } from "../components/DeleteTaskInput/deleteTaskInput";
 import {
   arrayUnion,
   collection,
   doc,
+  addDoc,
   getDoc,
   getDocs,
   limit,
@@ -49,13 +48,26 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
   const [tasksByColumn, setTasksByColumn] = useState(createEmptyBoard);
   const [saving, setSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState("");
-  const [memberEmail, setMemberEmail] = useState("");
-  const [addingMember, setAddingMember] = useState(false);
   const [memberMessage, setMemberMessage] = useState("");
   const [members, setMembers] = useState([]);
   const [membersLoading, setMembersLoading] = useState(true);
   const [boardLoading, setBoardLoading] = useState(true);
   const [activeTask, setActiveTask] = useState(null); // Add state for the active (dragged) task
+  const [isClosed, setIsClosed] = useState(false);
+  const [showAddTask, setShowAddTask] = useState(false);
+  const [newTask, setNewTask] = useState("");
+
+  //Add the check inside the component, where projectId is available
+    useEffect(() => {
+    setIsClosed(false);
+    if (!projectId) return;
+
+    return onSnapshot(doc(db, "projects", projectId), (snap) => {
+      const endDate = snap.data()?.endDate;
+      const today = new Date().toLocaleDateString("en-CA");
+      setIsClosed(Boolean(endDate) && endDate < today);
+    });
+  }, [projectId]);
 
   //Configure sensors with an activation constraint (prevents accidental drags)
     const sensors = useSensors(
@@ -73,6 +85,8 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
     const handleDragStart = (event) => {
       const { active } = event;
       const activeId = String(active.id);
+      
+      if (isClosed) return;
 
       for (const column of KANBAN_COLUMNS) {
         const task = tasksByColumn[column.id].find((t) => t.id === activeId);
@@ -235,6 +249,7 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
   }, [projectId]);
 
   const addTask = (title, column) => {
+    if (isClosed) return;
     const newTask = {
       id: Date.now().toString(),
       title,
@@ -248,6 +263,7 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
   };
 
   const deleteTask = (taskId) => {
+    if (isClosed) return;
     setTasksByColumn((prev) => {
       const newState = { ...prev };
       for (const column in newState) {
@@ -274,6 +290,8 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
   setTasksByColumn((prev) => {
     const nextState = { ...prev };
 
+    if (isClosed) return;
+
     for (const column of KANBAN_COLUMNS) {
       const columnId = column.id;
       const taskIndex = nextState[columnId].findIndex((task) => task.id === taskId);
@@ -296,9 +314,47 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
   });
 };
 
+  const handleAssignment = (taskId, memberId) => {
+    if (isClosed) return;
+
+    const task = Object.values(tasksByColumn).flat().find((t) => t.id === taskId);
+    if (!task) return;
+
+    if ((task.assignedUserIds || []).includes(memberId)) {
+      pendingAssignments.current.delete(taskId);        // removed before saving
+    } else {
+      pendingAssignments.current.set(taskId, memberId); // waiting for save
+    }
+    toggleMemberAssignment(taskId, memberId);
+  };
+
+  const sendAssignmentNotifications = async () => {
+    const project = await getDoc(doc(db, "projects", projectId));
+    const tasks = Object.values(tasksByColumn).flat();
+
+    for (const [taskId, memberId] of pendingAssignments.current) {
+      const task = tasks.find((t) => t.id === taskId);
+      const member = members.find((m) => m.id === memberId);
+
+      if (task) {   // skips deleted tasks
+        const body = `${project.data()?.name}: ${task.title} is assigned to ${member?.username || member?.email}.`;
+        await Promise.all(
+          [...new Set([memberId, user.uid])].map((uid) =>
+            addDoc(collection(db, "users", uid, "notifications"), {
+              title: "Task Assigned", body, read: false, createdAt: serverTimestamp(),
+            })
+          )
+        );
+      }
+      pendingAssignments.current.delete(taskId);
+    }
+  };
+
   const handleDragEnd = (event) => {
     setActiveTask(null);
     const { active, over } = event;
+
+    if (isClosed) return;
 
     if (!over) return;
 
@@ -350,6 +406,7 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
   };
 
   const handleSaveBoard = async () => {
+    if (isClosed) return;
     if (!projectId) {
       setSaveMessage("Cannot save: missing project id.");
       return;
@@ -363,6 +420,9 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
     try {
       setSaving(true);
       setSaveMessage("");
+      await sendAssignmentNotifications().catch((err) =>
+        console.error("Failed to send assignment notification:", err)
+      );
 
       const boardColumns = KANBAN_COLUMNS.map((column) => ({
         id: column.id,
@@ -431,7 +491,7 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
       });
 
       await batch.commit();
-      setSaveMessage("Board saved to Firestore.");
+      setSaveMessage("Saved successfully!");
     } catch (error) {
       console.error("Error saving board:", error);
       setSaveMessage("Failed to save board.");
@@ -440,147 +500,54 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
     }
   };
 
-  const handleAddMember = async () => {
-    const normalizedEmail = memberEmail.trim().toLowerCase();
+  const pendingAssignments = useRef(new Map());
 
-    if (!user?.uid) {
-      setMemberMessage("Cannot add member: you must be logged in.");
-      return;
-    }
-
-    if (!normalizedEmail) {
-      setMemberMessage("Please enter an email address.");
-      return;
-    }
-
-    try {
-      setAddingMember(true);
-      setMemberMessage("");
-
-      const usersRef = collection(db, "users");
-      const userQuery = query(
-        usersRef,
-        where("email", "==", normalizedEmail),
-        limit(1)
-      );
-      const userSnapshot = await getDocs(userQuery);
-
-      if (userSnapshot.empty) {
-        setMemberMessage("No user found with that email.");
-        return;
-      }
-
-      const { id: memberId } = userSnapshot.docs[0];
-      const projectRef = doc(db, "projects", projectId);
-      await updateDoc(projectRef, {
-        memberIds: arrayUnion(memberId)
-      });
-
-      setMemberMessage("Member added to board.");
-      setMemberEmail("");
-    } catch (error) {
-      console.error("Error adding member:", error);
-      setMemberMessage("Failed to add member.");
-    } finally {
-      setAddingMember(false);
-    }
-  };
+  useEffect(() => {
+    pendingAssignments.current.clear();   // switching projects
+  }, [projectId]);
 
   return (
     <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd} collisionDetection={closestCorners}>
-      <div style={{ marginBottom: "16px" }}>
-        <div
-          style={{
-            display: "flex",
-            gap: "12px",
-            flexWrap: "wrap",
-            alignItems: "flex-start"
-          }}
-        >
-          <div style={{ flex: "0 0 auto", minWidth: "260px" }}>
-            <Input onSubmit={addTask} />
+      {isClosed && <p>🔒 This project is closed. The board is view-only.</p>}
+      <fieldset
+        disabled={isClosed}
+        style={{ border: 0, padding: 0, margin: 0, minWidth: 0, pointerEvents: isClosed ? "none" : "auto" }}
+      >
+      <div style={{ marginBottom: 16 }}>
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12 }}>
+          {/* Left: members */}
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", pointerEvents: "auto" }}>
+            <strong>Board Members:</strong>
+            {membersLoading ? (
+              <span>Loading...</span>
+            ) : members.length === 0 ? (
+              <span>No members found.</span>
+            ) : (
+              members.map((member) => (
+                <div
+                  key={member.id}
+                  title={[member.username, member.email].filter(Boolean).join("\n")}
+                  style={{ width: 36, height: 36, borderRadius: "50%", background: "#1d4ed8", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", fontWeight: 700, cursor: "pointer" }}
+                >
+                  {(member.username || member.email || "?").charAt(0).toUpperCase()}
+                </div>
+              ))
+            )}
           </div>
-          {/*
-          <div style={{ flex: "1 1 260px", minWidth: "260px" }}>
-            <DeleteTaskInput onDelete={deleteTask} />
-          </div>
-          */}
-          <div
-            style={{
-              flex: "0 0 auto",
-              minWidth: "280px",
-              display: "flex",
-              gap: "8px",
-              alignItems: "center",
-              marginBottom: "16px",
-              marginLeft: "auto"
-            }}
-          >
-            <input
-              type="email"
-              value={memberEmail}
-              onChange={(e) => setMemberEmail(e.target.value)}
-              placeholder="Member email"
-              style={{
-                flex: 1,
-                padding: "8px",
-                borderRadius: "6px",
-                border: "1px solid #ccc"
-              }}
-            />
-            <button
-              type="button"
-              onClick={handleAddMember}
-              disabled={addingMember}
-              style={{
-                padding: "8px 12px",
-                border: "none",
-                borderRadius: "6px",
-                backgroundColor: addingMember ? "#9aa0a6" : "#1d4ed8",
-                color: "#ffffff",
-                cursor: addingMember ? "not-allowed" : "pointer"
-              }}
-            >
-              {addingMember ? "Adding..." : "Add Member"}
+
+          {/* Right: buttons */}
+          <div style={{ display: "flex", gap: 8 }}>
+            <button type="button" onClick={() => setShowAddTask(true)}
+              style={{ padding: "8px 12px", border: "none", borderRadius: 6, background: "#1d4ed8", color: "#fff", height: 40 }}>
+              Add Task
+            </button>
+            <button type="button" onClick={handleSaveBoard} disabled={saving}
+              style={{ padding: "8px 12px", border: "none", borderRadius: 6, background: saving ? "#8aa4b3" : "#0f766e", color: "#fff", height: 40 }}>
+              {saving ? "Saving..." : "Save Board"}
             </button>
           </div>
-          <button
-            type="button"
-            onClick={handleSaveBoard}
-            disabled={saving}
-            style={{
-              padding: "8px 12px",
-              border: "none",
-              borderRadius: "6px",
-              backgroundColor: saving ? "#8aa4b3" : "#0f766e",
-              color: "#ffffff",
-              cursor: saving ? "not-allowed" : "pointer",
-              height: "40px",
-              marginBottom: "16px"
-            }}
-          >
-            {saving ? "Saving..." : "Save Board"}
-          </button>
         </div>
-        {memberMessage ? <p style={{ marginTop: "8px" }}>{memberMessage}</p> : null}
-        <div style={{ marginTop: "8px" }}>
-          <strong>Board Members</strong>
-          {membersLoading ? (
-            <p>Loading members...</p>
-          ) : members.length === 0 ? (
-            <p>No members found.</p>
-          ) : (
-            <ul style={{ marginTop: "6px", paddingLeft: "18px" }}>
-              {members.map((member) => (
-                <li key={member.id}>
-                  {member.username || member.email || member.id}
-                  {member.email ? ` (${member.email})` : ""}
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-        {saveMessage ? <p style={{ marginTop: "8px" }}>{saveMessage}</p> : null}
+        {saveMessage ? <p style={{ marginTop: 8 }}>{saveMessage}</p> : null}
       </div>
 
       {boardLoading ? <p>Loading board...</p> : null}
@@ -598,12 +565,36 @@ export default function KanbanBoard({ projectId: projectIdProp }) {
             tasks={tasksByColumn[column.id]}
             members={members}
             currentUserId={user?.uid}
-            onToggleAssignment={toggleMemberAssignment}
+            onToggleAssignment={handleAssignment}
             onDelete={deleteTask}
           />
         </SortableContext>
       ))}
     </div>
+    </fieldset>
+    {showAddTask && (
+        <div style={{ position: "fixed", inset: 0, background: "rgba(0,0,0,0.5)", display: "flex", alignItems: "center", justifyContent: "center", zIndex: 1000 }}>
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!newTask.trim()) return;
+              addTask(newTask.trim(), "todo");   // 🔵 always To-Do
+              setNewTask("");
+              setShowAddTask(false);
+            }}
+            style={{ background: "#fff", color: "#000", padding: 20, borderRadius: 8, width: 320 }}
+          >
+            <h5>Add Task</h5>
+            <input autoFocus placeholder="Enter a new task..." value={newTask}
+              onChange={(e) => setNewTask(e.target.value)}
+              style={{ width: "100%", padding: 8, marginBottom: 12, boxSizing: "border-box" }} />
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
+              <button type="button" onClick={() => { setNewTask(""); setShowAddTask(false); }}>Cancel</button>
+              <button type="submit" disabled={!newTask.trim()}>Add</button>
+            </div>
+          </form>
+        </div>
+      )}
       {/* Ghost card that follows the cursor while dragging */}
       <DragOverlay>
         {activeTask ? (

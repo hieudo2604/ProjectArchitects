@@ -10,8 +10,8 @@ function Notification() {
     const { user } = useAuth();
     const [notifications, setNotifications] = useState([]);
     const [loading, setLoading] = useState(true);
-  const [deletingId, setDeletingId] = useState(null);
-  const [deletingAll, setDeletingAll] = useState(false);
+    const [deletingId, setDeletingId] = useState(null);
+    const [deletingAll, setDeletingAll] = useState(false);
 
     useEffect(() => {
         if (!user) { setLoading(false); return; }

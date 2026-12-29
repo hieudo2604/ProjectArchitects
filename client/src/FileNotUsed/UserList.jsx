@@ -61,6 +61,7 @@ function UserList() {
             className="input"
           />
         </div>
+
         <div className="form-group">
           <input
             type="email"
@@ -73,8 +74,9 @@ function UserList() {
         <button type="submit" className="btn btn-primary">
           Add Member
         </button>
+        
       </form>
-
+      
       <div className="users-grid">
         {users.length === 0 ? (
           <p className="no-users">No team members yet. Add one above!</p>
