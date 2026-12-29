@@ -4,7 +4,7 @@ import { db } from "../../config/firebase";
 
 export function useAcceptInvites(user) {
   useEffect(() => {
-    if (!user?.email) return;
+    if (!user?.email || !user.emailVerified) return;
     const q = query(collection(db, "invites"), where("email", "==", user.email.toLowerCase()));
 
     return onSnapshot(q, (snapshot) => {
@@ -16,6 +16,8 @@ export function useAcceptInvites(user) {
           console.error("Could not accept invite:", err);
         }
       });
-    });
+    },
+    (err) => console.error("Invites listener:", err.code)
+  );
   }, [user]);
 }
